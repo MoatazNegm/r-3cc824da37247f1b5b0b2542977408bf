@@ -32,3 +32,15 @@ Missing or odd fields (no logs, no lots, no supplier list entry) never crash.
 ## Success
 `test/stockSearch.test.mjs` holds at least 6 scenarios, all passing with `node test/stockSearch.test.mjs` (node 24): filter and search; "#N/A" and "N/A"; the status
 text in both languages; the decimal cases above; a record without `supplierLots`.
+
+## Answers
+
+The newest work is pull request 1 of this repository (commit 93b8a56f3a2c): start from it and keep all of it. One fault is left.
+
+- `componentHit`: the stock value is not found as the row shows it when quantity x cost lies just under half a cent. The row formats the
+  plain product: 0.3 x 0.75 is 0.22499999999999998 and shows "0.22 L.E."; 2.3 x 1.15 shows "2.64 L.E.". The search first cleans the
+  product with `toPrecision(15)` and so holds "0.23 L.E." and "2.65 L.E.": the shown text is not found.
+- Correct: `amountForms` gets the plain `inStock * cost`. The cleaned number may stay for the raw form only.
+- Add to the test, for both products and in both languages ("L.E." and "ج.م."): the shown text is found, and "0.23 L.E." and
+  "2.65 L.E." are not. The scenarios that exist stay and pass.
+- Change nothing else.
