@@ -39,40 +39,45 @@ export function timerState(order: any, limitHrs: number, now: number): { isOver:
 
 /** What a search may type to find an order by that status text: the same text as shown, both languages. */
 export function timerWords(order: any, limitHrs: number, now: number): string[] {
-  throw new Error('TODO: not written');
+  const { en, ar } = timerState(order, limitHrs, now);
+  return [en, ar];
 }
 
 /** True when the query is found in what the component stock row shows under the supplier filter. `more`: other shown texts. */
 export function componentHit(item: any, query: string, view: { suppliers: NamedSupplier[]; supplierFilter: string; poLinked: boolean; more: string[] }): boolean {
-  // TODO: finds suppliers the row does not show, misses "#N/A", does not round
-  const lots = lotsForView(item, view.supplierFilter);
-  const inStock = numOf(item?.quantityInStock);
-  const reserved = numOf(item?.quantityReserved);
+  const lots = lotsForView(item, view?.supplierFilter);
+  const suppliers = objList<NamedSupplier>(view?.suppliers);
+  const inStock = round3(item?.quantityInStock);
+  const reserved = round3(item?.quantityReserved);
+  const available = round3(inStock - reserved);
   const cost = numOf(item?.lastCost);
-  return matchesSearch(item, query)
+  // the row formats the plain product, so the amount forms come from it; the raw form is the one without float noise
+  const product = inStock * cost;
+  const value = Number(product.toPrecision(15)) || 0;
+  const valueForms = amountForms(product).filter(f => product === value || !f.includes(String(product)));
+  // the record's own supplierName and the lots outside the filter are not shown by the row
+  return matchesSearch({ ...item, supplierName: '', supplierLots: lots }, query)
     || matchesShown(query, [
-      qtyForms(inStock, item?.unit), qtyForms(reserved, item?.unit), qtyForms(Math.max(0, inStock - reserved), item?.unit), inStock - reserved,
-      amountForms(cost), cost, amountForms(inStock * cost), inStock * cost,
-      item?.poNumber ? `#${plainText(item.poNumber)}` : 'N/A', plainText(item?.orderRef) || 'STOCK',
-      view.poLinked ? SHOWN_LABELS.linked : SHOWN_LABELS.stocked,
-      supplierWords(lots, view.suppliers), lotQtyWords(lots, item?.unit), view.more,
+      qtyForms(inStock, item?.unit), qtyForms(reserved, item?.unit), qtyForms(Math.max(0, available), item?.unit), available,
+      amountForms(cost), cost, valueForms, String(value),
+      item?.poNumber ? `#${plainText(item.poNumber)}` : '#N/A', plainText(item?.orderRef) || 'STOCK',
+      view?.poLinked ? SHOWN_LABELS.linked : SHOWN_LABELS.stocked,
+      supplierWords(lots, suppliers), lotQtyWords(lots, item?.unit), view?.more,
     ]);
 }
 
 /** Units number `from`..`to` of an order line that the supplier filter shows, and whose they are. */
 export function lineView(item: any, from: number, to: number, suppliers: NamedSupplier[], supplierFilter: string): { item: any; lots: any[]; qty: number } {
-  // TODO: does not round
-  const lots = lotsForView({ supplierLots: namedLots(orderItemLots(item, from, to), suppliers) }, supplierFilter);
-  return { item, lots, qty: lots.reduce((n, l) => n + numOf(l.quantity), 0) };
+  const lots = lotsForView({ supplierLots: namedLots(orderItemLots(item, from, to), objList<NamedSupplier>(suppliers)) }, supplierFilter);
+  return { item, lots, qty: round3(lots.reduce((n, l) => n + numOf(l.quantity), 0)) };
 }
 
 /** An order line waiting for delivery: what is in stock and how much of it is approved, for the supplier filter. */
 export function deliverView(item: any, suppliers: NamedSupplier[], supplierFilter: string): { lots: any[]; stock: number; approved: number } {
-  // TODO: does not round
-  const sent = numOf(item?.dispatchedQty);
-  const inHub = numOf(item?.hubReceivedQty);
-  const allowed = numOf(item?.approvedForDispatchQty);
+  const sent = round3(item?.dispatchedQty);
+  const inHub = round3(item?.hubReceivedQty);
+  const allowed = round3(item?.approvedForDispatchQty);
   const { lots, qty } = lineView(item, sent, inHub, suppliers, supplierFilter);
-  const approved = supplierFilter ? lineView(item, sent, Math.min(inHub, allowed), suppliers, supplierFilter).qty : Math.max(0, allowed - sent);
+  const approved = supplierFilter ? lineView(item, sent, Math.min(inHub, allowed), suppliers, supplierFilter).qty : Math.max(0, round3(allowed - sent));
   return { lots, stock: qty, approved };
 }
